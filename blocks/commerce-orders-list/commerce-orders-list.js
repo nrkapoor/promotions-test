@@ -35,6 +35,13 @@ export default async function decorate(block) {
   if (!checkIsAuthenticated()) {
     window.location.href = rootLink(CUSTOMER_LOGIN_PATH);
   } else if (new URLSearchParams(window.location.search).get('tab') === 'subscriptions') {
+    const col = block.closest('.column, .columns > div > div') || block.parentElement?.parentElement;
+    if (col) {
+      col.querySelectorAll('.commerce-addresses-wrapper, .commerce-customer-information-wrapper, .commerce-returns-list-wrapper')
+        .forEach((el) => { el.hidden = true; });
+      const headerTitle = col.querySelector('.commerce-account-header h1, .commerce-account-header h2');
+      if (headerTitle) headerTitle.textContent = 'My Subscriptions';
+    }
     await loadCSS(new URL('../commerce-subscriptions/commerce-subscriptions.css', import.meta.url).href);
     const { default: decorateSubscriptions } = await import('../commerce-subscriptions/commerce-subscriptions.js');
     block.classList.add('commerce-subscriptions');

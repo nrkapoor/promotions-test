@@ -1,7 +1,9 @@
 import { Icon, provider as UI } from '@dropins/tools/components.js';
 import { render as accountRenderer } from '@dropins/storefront-account/render.js';
 import { loadFragment } from '../fragment/fragment.js';
-import { CUSTOMER_ORDERS_PATH, CUSTOMER_SUBSCRIPTIONS_PATH, rootLink } from '../../scripts/commerce.js';
+import {
+  CUSTOMER_ACCOUNT_PATH, CUSTOMER_ORDERS_PATH, CUSTOMER_SUBSCRIPTIONS_PATH, rootLink,
+} from '../../scripts/commerce.js';
 
 export default async function decorate(block) {
   const fragment = await loadFragment('/customer/sidebar-fragment');
@@ -54,8 +56,11 @@ export default async function decorate(block) {
   if (!hasSubscriptionsLink) {
     const subLink = document.createElement('a');
     subLink.classList.add('commerce-account-sidebar-item');
-    subLink.href = rootLink(CUSTOMER_SUBSCRIPTIONS_PATH);
-    if (window.location.href.includes(CUSTOMER_SUBSCRIPTIONS_PATH)) {
+    subLink.href = rootLink(`${CUSTOMER_ACCOUNT_PATH}?tab=subscriptions`);
+    if (
+      window.location.href.includes(CUSTOMER_SUBSCRIPTIONS_PATH)
+      || new URLSearchParams(window.location.search).get('tab') === 'subscriptions'
+    ) {
       subLink.classList.add('commerce-account-sidebar-item-active');
     }
     subLink.appendChild(createMenuItemIcon('Calendar'));

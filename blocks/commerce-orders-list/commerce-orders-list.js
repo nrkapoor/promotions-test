@@ -1,7 +1,7 @@
 import { render as accountRenderer } from '@dropins/storefront-account/render.js';
 import { OrdersList } from '@dropins/storefront-account/containers/OrdersList.js';
 import { tryRenderAemAssetsImage } from '@dropins/tools/lib/aem/assets.js';
-import { readBlockConfig } from '../../scripts/aem.js';
+import { loadCSS, readBlockConfig } from '../../scripts/aem.js';
 import {
   checkIsAuthenticated,
   CUSTOMER_LOGIN_PATH,
@@ -34,7 +34,14 @@ export default async function decorate(block) {
 
   if (!checkIsAuthenticated()) {
     window.location.href = rootLink(CUSTOMER_LOGIN_PATH);
+  } else if (new URLSearchParams(window.location.search).get('tab') === 'subscriptions') {
+    await loadCSS(new URL('../commerce-subscriptions/commerce-subscriptions.css', import.meta.url).href);
+    const { default: decorateSubscriptions } = await import('../commerce-subscriptions/commerce-subscriptions.js');
+    block.classList.add('commerce-subscriptions');
+    await decorateSubscriptions(block);
   } else {
+    const ordersEl = document.createElement('div');
+    block.replaceChildren(ordersEl);
     await accountRenderer.render(OrdersList, {
       minifiedView: minifiedViewConfig === 'true',
       routeTracking: ({ carrier, number }) => {
@@ -65,6 +72,15 @@ export default async function decorate(block) {
           });
         },
       },
-    })(block);
+    })(ordersEl);
+
+    if (minifiedViewConfig === 'true') {
+      const subsSection = document.createElement('div');
+      subsSection.className = 'commerce-subscriptions';
+      block.appendChild(subsSection);
+      await loadCSS(new URL('../commerce-subscriptions/commerce-subscriptions.css', import.meta.url).href);
+      const { default: decorateSubscriptions } = await import('../commerce-subscriptions/commerce-subscriptions.js');
+      await decorateSubscriptions(subsSection);
+    }
   }
 }

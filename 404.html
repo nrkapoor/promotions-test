@@ -19,6 +19,9 @@
     }
   </script>
   <script nonce="aem" type="text/javascript">
+    if (window.location.pathname.endsWith('/customer/subscriptions')) {
+      window.location.replace('/customer/account?tab=subscriptions');
+    }
     window.isErrorPage = true;
     window.errorCode = '404';
   </script>

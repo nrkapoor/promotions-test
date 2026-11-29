@@ -14,6 +14,13 @@ const LIST_QUERY = `query MySubscriptions {
     nextBillingAt
     nextDeliveryAt
     pausedUntil
+    permissions {
+      canPause
+      canCancel
+      canSkipDelivery
+      canOrderNow
+      canChangeCadence
+    }
     items {
       itemId
       sku
@@ -27,6 +34,7 @@ const LIST_QUERY = `query MySubscriptions {
 const MUTATION_FIELDS = `
   id status planName currentCycle remainingPrepaidDeliveries
   intervalUnit intervalCount nextBillingAt nextDeliveryAt pausedUntil
+  permissions { canPause canCancel canSkipDelivery canOrderNow canChangeCadence }
   items { itemId sku qty lockedUnitPrice currency }
 `;
 
@@ -147,40 +155,56 @@ export default async function decorate(block) {
         }
       };
 
+      const perms = sub.permissions || {};
+
       if (sub.status === 'ACTIVE') {
-        actions.append(
-          createButton('Skip Next Delivery', 'button secondary', () => runAction(
-            `mutation Skip($id: ID!, $idempotencyKey: String!) {
-              skipNextDelivery(id: $id, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
-            }`,
-            {},
-            'Skipped next delivery.',
-          )),
-          createButton('Order Now', 'button primary', () => runAction(
-            `mutation OrderNow($id: ID!, $idempotencyKey: String!) {
-              orderNow(id: $id, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
-            }`,
-            {},
-            'Immediate renewal order placed.',
-          )),
-          createButton('Every 2 Months', 'button secondary', () => runAction(
-            `mutation Cadence($id: ID!, $idempotencyKey: String!) {
-              updateCadence(id: $id, intervalUnit: MONTH, intervalCount: 2, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
-            }`,
-            {},
-            'Updated cadence to every 2 months.',
-          )),
-          createButton('Pause', 'button secondary', () => runAction(
-            `mutation Pause($id: ID!, $idempotencyKey: String!) {
-              pauseSubscription(id: $id, reasonCode: "CUSTOMER_PAUSE", idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
-            }`,
-            {},
-            'Subscription paused.',
-          )),
-        );
+        if (perms.canSkipDelivery) {
+          actions.append(
+            createButton('Skip Next Delivery', 'button secondary', () => runAction(
+              `mutation Skip($id: ID!, $idempotencyKey: String!) {
+                skipNextDelivery(id: $id, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
+              }`,
+              {},
+              'Skipped next delivery.',
+            )),
+          );
+        }
+        if (perms.canOrderNow) {
+          actions.append(
+            createButton('Order Now', 'button primary', () => runAction(
+              `mutation OrderNow($id: ID!, $idempotencyKey: String!) {
+                orderNow(id: $id, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
+              }`,
+              {},
+              'Immediate renewal order placed.',
+            )),
+          );
+        }
+        if (perms.canChangeCadence) {
+          actions.append(
+            createButton('Every 2 Months', 'button secondary', () => runAction(
+              `mutation Cadence($id: ID!, $idempotencyKey: String!) {
+                updateCadence(id: $id, intervalUnit: MONTH, intervalCount: 2, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
+              }`,
+              {},
+              'Updated cadence to every 2 months.',
+            )),
+          );
+        }
+        if (perms.canPause !== false) {
+          actions.append(
+            createButton('Pause', 'button secondary', () => runAction(
+              `mutation Pause($id: ID!, $idempotencyKey: String!) {
+                pauseSubscription(id: $id, reasonCode: "CUSTOMER_PAUSE", idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
+              }`,
+              {},
+              'Subscription paused.',
+            )),
+          );
+        }
       }
 
-      if (sub.status === 'PAUSED') {
+      if (sub.status === 'PAUSED' && perms.canPause !== false) {
         actions.append(
           createButton('Resume', 'button primary', () => runAction(
             `mutation Resume($id: ID!, $idempotencyKey: String!) {
@@ -192,7 +216,7 @@ export default async function decorate(block) {
         );
       }
 
-      if (sub.status === 'ACTIVE' || sub.status === 'PAUSED') {
+      if ((sub.status === 'ACTIVE' || sub.status === 'PAUSED') && perms.canCancel !== false) {
         actions.append(
           createButton('Cancel', 'button secondary', () => {
             cancellingId = cancellingId === sub.id ? null : sub.id;
@@ -207,17 +231,33 @@ export default async function decorate(block) {
         const deflection = document.createElement('div');
         deflection.className = 'sub-portal__deflection';
         const prompt = document.createElement('p');
-        prompt.textContent = 'Before you cancel, would you prefer to skip or pause instead?';
+        prompt.textContent = perms.canPause !== false
+          ? 'Before you cancel, would you prefer to pause your subscription instead?'
+          : 'Are you sure you want to cancel this subscription?';
         const defActions = document.createElement('div');
         defActions.className = 'sub-portal__actions';
+        if (perms.canSkipDelivery) {
+          defActions.append(
+            createButton('Skip Instead', 'button primary', () => runAction(
+              `mutation Skip($id: ID!, $idempotencyKey: String!) {
+                skipNextDelivery(id: $id, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
+              }`,
+              {},
+              'Kept subscription and skipped next delivery.',
+            )),
+          );
+        } else if (perms.canPause !== false) {
+          defActions.append(
+            createButton('Pause Instead', 'button primary', () => runAction(
+              `mutation Pause($id: ID!, $idempotencyKey: String!) {
+                pauseSubscription(id: $id, reasonCode: "DEFLECTION_PAUSE", idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
+              }`,
+              {},
+              'Kept subscription and paused billing.',
+            )),
+          );
+        }
         defActions.append(
-          createButton('Skip Instead', 'button primary', () => runAction(
-            `mutation Skip($id: ID!, $idempotencyKey: String!) {
-              skipNextDelivery(id: $id, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
-            }`,
-            {},
-            'Kept subscription and skipped next delivery.',
-          )),
           createButton('Confirm Cancellation', 'button secondary', () => runAction(
             `mutation Cancel($id: ID!, $idempotencyKey: String!) {
               cancelSubscription(id: $id, reasonCode: "TOO_EXPENSIVE", acceptedDeflectionOffer: false, idempotencyKey: $idempotencyKey) { ${MUTATION_FIELDS} }
